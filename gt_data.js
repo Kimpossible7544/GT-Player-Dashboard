@@ -614,6 +614,7 @@ async function loadGTData() {
   // week's daily hit/miss data whole instead of splitting or dropping it.
   // =========================================================
   const nameAliasMap = {};
+  const rosterIdToName = {};   // Player ID -> current roster name (survives renames)
   if (workbook.SheetNames.includes("Roster")) {
     const aliasRows = XLSX.utils.sheet_to_json(workbook.Sheets["Roster"], { header: 1, defval: null });
     const aliasNameCols = [1, 5, 9, 13];
@@ -623,7 +624,13 @@ async function loadGTData() {
       for (let r = 1; r < aliasRows.length; r++) {
         const name = aliasRows[r][aliasNameCols[s]];
         const aka  = aliasRows[r][aliasAkaCols[s]];
-        if (name && aka) nameAliasMap[normalizeName(aka)] = String(name).trim();
+        // AKA can list several old names: "Edward, BabyStacy"
+        if (name && aka) String(aka).split(/[,;\/]/).forEach(a => {
+          const k = normalizeName(a);
+          if (k) nameAliasMap[k] = String(name).trim();
+        });
+        const rid = aliasRows[r][aliasNameCols[s] - 1];
+        if (name && rid !== null && rid !== "" && !isNaN(Number(rid))) rosterIdToName[String(Number(rid))] = String(name).trim();
       }
     }
   }
@@ -634,7 +641,12 @@ async function loadGTData() {
     const k = looseKey(name);
     if (!playersByLooseKey[k]) playersByLooseKey[k] = name;
   });
-  function resolvePlayerName(rawName) {
+  function resolvePlayerName(rawName, rawId) {
+    // Player ID (weekly sheet column V) wins - it doesn't change on renames
+    if (rawId !== null && rawId !== undefined && rawId !== "" && !isNaN(Number(rawId))) {
+      const byId = rosterIdToName[String(Number(rawId))];
+      if (byId && players[byId]) return byId;
+    }
     if (players[rawName]) return rawName;
     const trimmed = String(rawName || "").trim();
     if (players[trimmed]) return trimmed;
@@ -684,7 +696,7 @@ async function loadGTData() {
       const row  = weekRows[r];
       const rawName = row[0];
       if (!rawName) continue;
-      const name = resolvePlayerName(rawName);
+      const name = resolvePlayerName(rawName, row[21]);   // col V = Player ID
       const dayCols = { Monday: 2, Tuesday: 3, Wednesday: 4, Thursday: 5, Friday: 6 };
       const dayValues = {
         rank: (rankCol >= 0 ? String(row[rankCol] || "").trim() || null : null),
