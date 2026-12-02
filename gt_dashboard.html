@@ -50,6 +50,8 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 .chart-card.full{grid-column:1/-1;}
 .chart-title{font-size:0.75rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-bottom:16px;}
 .chart-wrap{position:relative;height:220px;}
+.chart-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;}
+.chart-scroll .chart-inner{position:relative;height:100%;min-width:100%;}
 .week-table{width:100%;border-collapse:collapse;margin-top:4px;}
 .week-table th{padding:8px 12px;text-align:left;font-size:0.7rem;letter-spacing:1px;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--border);}
 .week-table td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:0.85rem;}
@@ -173,8 +175,8 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
   <div class="wpx-note" id="wpxNote"></div>
 </div>
 <div class="charts-grid">
-<div class="chart-card"><div class="chart-title">Weekly Score Trend</div><div class="chart-wrap"><canvas id="scoreChart"></canvas></div></div>
-<div class="chart-card"><div class="chart-title">Weekly Rank</div><div class="chart-wrap"><canvas id="rankChart"></canvas></div></div>
+<div class="chart-card"><div class="chart-title">Weekly Score Trend</div><div class="chart-wrap chart-scroll"><div class="chart-inner"><canvas id="scoreChart"></canvas></div></div></div>
+<div class="chart-card"><div class="chart-title">Weekly Rank</div><div class="chart-wrap chart-scroll"><div class="chart-inner"><canvas id="rankChart"></canvas></div></div></div>
 </div>
 <div class="chart-card full" style="margin-bottom:28px;">
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
@@ -188,7 +190,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 <button class="day-btn" data-day="Saturday" id="satDayBtn" onclick="selectDay('Saturday')" style="display:none;">Sat</button>
 </div>
 </div>
-<div class="chart-wrap" style="height:260px;"><canvas id="dailyChart"></canvas></div>
+<div class="chart-wrap chart-scroll" style="height:260px;"><div class="chart-inner"><canvas id="dailyChart"></canvas></div></div>
 </div>
 <div class="chart-card full" style="margin-bottom:28px;">
 <div class="chart-title" id="dailyAvgTitle">Daily Averages (Mon–Fri)</div>
@@ -228,6 +230,18 @@ var idToPlayer = {}; // id -> player name
 var gtData = null;
 
 function fmt(n) { return n ? n.toLocaleString() : '-'; }
+// Scrollable charts: widen the chart when there are more points than fit,
+// then start scrolled to the newest (right) end. Swipe/drag left for history.
+function sizeScrollChart(canvasId, pointCount, pxPerPoint) {
+  var inner = document.getElementById(canvasId).parentNode;
+  var outer = inner.parentNode;
+  var need = pointCount * pxPerPoint;
+  inner.style.width = (need > outer.clientWidth) ? need + 'px' : '100%';
+}
+function scrollChartToEnd(canvasId) {
+  var outer = document.getElementById(canvasId).parentNode.parentNode;
+  requestAnimationFrame(function () { outer.scrollLeft = outer.scrollWidth; });
+}
 // Small date list under a missed-goal count, e.g. "11/24, 12/1"
 function missedDatesHtml(dates, prefix) {
   if (!dates || !dates.length) return '';
@@ -478,6 +492,8 @@ function loadPlayer(name) {
 
   if (scoreChart) scoreChart.destroy();
   if (rankChart) rankChart.destroy();
+  sizeScrollChart('scoreChart', labels.length, 90);
+  sizeScrollChart('rankChart', labels.length, 90);
 
   var chartDefaults = {
     responsive: true, maintainAspectRatio: false,
@@ -516,6 +532,9 @@ function loadPlayer(name) {
     },
     options: { ...chartDefaults, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, reverse: true, min: 1, max: maxRank } } }
   });
+
+  scrollChartToEnd('scoreChart');
+  scrollChartToEnd('rankChart');
 
   var tbody = document.getElementById('weekTableBody');
   tbody.innerHTML = p.weeks.map(function (w) {
@@ -588,8 +607,11 @@ function renderDailyChart(playerName, day) {
   if (!dailyData || !dailyData.players[playerName]) return;
   var pd = dailyData.players[playerName];
   var allScores = pd[day] || [];
-  var recentOrder = dailyData.weekOrder.slice(-6);
-  var scores = allScores.slice(-6);
+  // All weeks from the player's first scored week (was: last 6 only)
+  var firstIdx = 0;
+  while (firstIdx < allScores.length - 1 && !(allScores[firstIdx] > 0)) firstIdx++;
+  var recentOrder = dailyData.weekOrder.slice(firstIdx);
+  var scores = allScores.slice(firstIdx);
   var p = players[playerName];
   var shWeeks = new Set();
   if (p) p.weeks.forEach(function (w) { if (w.serverHelp) shWeeks.add(w.label); });
@@ -597,8 +619,8 @@ function renderDailyChart(playerName, day) {
   var labels = recentOrder.map(function (w) {
     var startPart = w.replace(/ - .+/, '').trim();
     var dayDate = startPart;
-    var parsed = new Date(startPart + ', ' + new Date().getFullYear());
-    if (!isNaN(parsed.getTime())) {
+    var parsed = parseWeekStartDate(w);   // handles the Dec -> Jan year rollover
+    if (parsed && !isNaN(parsed.getTime())) {
       var offset = dayOffsets[day] || 0;
       var actualDate = new Date(parsed);
       actualDate.setDate(actualDate.getDate() + offset);
@@ -614,6 +636,7 @@ function renderDailyChart(playerName, day) {
   var currentGoal = getDailyGoal(day, currentWeekLabel, currentWeekLabel);
 
   if (dailyChart) dailyChart.destroy();
+  sizeScrollChart('dailyChart', labels.length, 60);
   dailyChart = new Chart(document.getElementById('dailyChart'), {
     type: 'bar',
     data: {
@@ -636,6 +659,7 @@ function renderDailyChart(playerName, day) {
       }
     }
   });
+  scrollChartToEnd('dailyChart');
 }
 
 async function init() {
