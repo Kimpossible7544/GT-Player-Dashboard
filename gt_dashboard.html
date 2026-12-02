@@ -39,6 +39,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 .stat-label{font-size:0.65rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);margin-bottom:8px;}
 .stat-value{font-size:1.3rem;font-weight:900;color:var(--text);font-family:'Courier New',monospace;}
 .stat-value.accent{color:var(--accent);}
+.stat-dates{font-size:0.62rem;line-height:1.35;color:var(--dim);margin-top:4px;font-family:'Courier New',monospace;word-break:break-word;}
 .stat-value.accent2{color:var(--accent2);}
 .stat-value.accent3{color:var(--accent3);}
 .stat-value.gold{color:var(--gold);}
@@ -195,7 +196,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 <tbody id="dailyAvgTableBody"></tbody></table>
 </div>
 <div class="chart-card full" id="satCard" style="margin-bottom:28px;display:none;">
-<div class="chart-title">Enemy Buster (Saturday) &mdash; 10M goal, counts toward daily &amp; weekly goals from Nov 2</div>
+<div class="chart-title">Enemy Buster (Saturday) &mdash; 10M goal, counts toward daily &amp; weekly goals from Aug 31</div>
 <table class="week-table"><thead><tr><th>Saturday Average</th><th>Saturdays Played</th><th>Hit 10M Goal</th><th>Best Saturday</th></tr></thead>
 <tbody id="satTableBody"></tbody></table>
 </div>
@@ -227,6 +228,11 @@ var idToPlayer = {}; // id -> player name
 var gtData = null;
 
 function fmt(n) { return n ? n.toLocaleString() : '-'; }
+// Small date list under a missed-goal count, e.g. "11/24, 12/1"
+function missedDatesHtml(dates, prefix) {
+  if (!dates || !dates.length) return '';
+  return '<div class="stat-dates">' + dates.map(function (d) { return prefix + (d.getMonth() + 1) + '/' + d.getDate(); }).join(', ') + '</div>';
+}
 
 function fmtPower(n) {
   if (n === null || n === undefined) return '-';
@@ -455,8 +461,8 @@ function loadPlayer(name) {
     '<div class="stat-card c2"><div class="stat-label">Total Score</div><div class="stat-value accent2">' + fmt(p.totalScore) + '</div></div>' +
     '<div class="stat-card c3"><div class="stat-label">Weekly Avg</div><div class="stat-value accent3">' + fmt(Math.round(p.weeklyAvg)) + '</div></div>' +
     '<div class="stat-card c4"><div class="stat-label">Weeks Played</div><div class="stat-value gold">' + p.weeks.filter(function (w) { return w.score > 0; }).length + '</div></div>' +
-    '<div class="stat-card c5"><div class="stat-label">Missed Daily</div><div class="stat-value red">' + p.missedDaily + '</div></div>' +
-    '<div class="stat-card c6"><div class="stat-label">Missed Weekly</div><div class="stat-value red">' + p.missedWeekly + '</div></div>' +
+    '<div class="stat-card c5"><div class="stat-label">Missed Daily</div><div class="stat-value red">' + p.missedDaily + '</div>' + missedDatesHtml(p.missedDailyDates, '') + '</div>' +
+    '<div class="stat-card c6"><div class="stat-label">Missed Weekly</div><div class="stat-value red">' + p.missedWeekly + '</div>' + missedDatesHtml(p.missedWeeklyDates, 'wk ') + '</div>' +
     '<div class="stat-card c7"><div class="stat-label">Goal Weeks</div><div class="stat-value accent">' + p.weeks.filter(function (w) { return weeklyGoalScore(w) >= getWeeklyGoal(w.label, 20000000); }).length + '</div></div>';
 
   renderWpxStatsCard(p);

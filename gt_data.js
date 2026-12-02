@@ -94,15 +94,15 @@ function parseDateMMDDYYYY(dateStr) {
 const DAILY_GOALS_NEW = { Monday: 6000000, Tuesday: 3000000, Wednesday: 4000000, Thursday: 8000000, Friday: 3000000, Saturday: 10000000 };
 const DAILY_GOALS_OLD = { Monday: 6000000, Tuesday: 3000000, Wednesday: 4000000, Thursday: 6000000, Friday: 3000000, Saturday: 10000000 };
 
-// Goals from the week of Nov 2, 2026 on (fixed date, not "current week"):
+// Goals from the week of Aug 31, 2026 on (fixed date, not "current week"):
 // Mon-Fri 6M, Saturday (Enemy Buster) 10M, weekly 30M. Saturday counts toward
 // missed daily goals only when a score exists - a blank day is never a miss.
-// Weeks before Nov 2 keep the old rules above so history doesn't change.
-const GOALS_V2_START = new Date("November 2, 2026");
+// Weeks before Aug 31 keep the old rules above (Mon 6M, Tue 3M, Wed 4M, Thu 6M, Fri 3M, 20M weekly).
+const GOALS_V2_START = new Date("August 31, 2026");
 const DAILY_GOALS_V2 = { Monday: 6000000, Tuesday: 6000000, Wednesday: 6000000, Thursday: 6000000, Friday: 6000000, Saturday: 10000000 };
 const WEEKLY_GOAL_V2 = 30000000;
 
-// True for weeks starting on/after Nov 2, 2026 (or when no week is given).
+// True for weeks starting on/after Aug 31, 2026 (or when no week is given).
 function usesGoalsV2(weekLabel) {
   if (!weekLabel) return true;
   const start = parseWeekStartDate(weekLabel);
@@ -117,19 +117,19 @@ function getDailyGoal(day, weekLabel, cutoffLabel) {
   return goals[day] || 0;
 }
 
-// Weekly goal for a week. legacyGoal = what that page used before Nov 2.
+// Weekly goal for a week. legacyGoal = what that page used before Aug 31.
 function getWeeklyGoal(weekLabel, legacyGoal) {
   return usesGoalsV2(weekLabel) ? WEEKLY_GOAL_V2 : (legacyGoal || 20000000);
 }
 
 // Score used for the weekly goal check. Weekly totals (week.score) are Mon-Fri
-// only; from Nov 2 on, the weekly goal counts as met if Mon-Sat reaches it, so
+// only; from Aug 31 on, the weekly goal counts as met if Mon-Sat reaches it, so
 // goalScore = Mon-Fri total + Saturday (Enemy Buster). Set in fetchGTData.
 function weeklyGoalScore(w) {
   return (w && w.goalScore != null) ? w.goalScore : ((w && w.score) || 0);
 }
 
-// Days that count toward missed daily goals: Mon-Fri, plus Saturday from Nov 2 on.
+// Days that count toward missed daily goals: Mon-Fri, plus Saturday from Aug 31 on.
 function goalDays(weekLabel) {
   const d = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
   return usesGoalsV2(weekLabel) ? d.concat("Saturday") : d;
@@ -370,7 +370,7 @@ async function loadGTData() {
 
   // Saturday (Enemy Buster) lives in column Q of the weekly sheets and is only
   // filled when the duel needs it. It is tracked alongside DAYS but kept out of
-  // the Mon–Fri averages. Before Nov 2 it never counted toward goals; from Nov 2
+  // the Mon–Fri averages. Before Aug 31 it never counted toward goals; from Aug 31
   // on it has a 10M goal (see goalDays) - a blank Saturday is never a miss.
   const SAT = "Saturday";
   const SAT_COL = 16; // column Q
@@ -740,7 +740,7 @@ async function loadGTData() {
       }
     }
 
-    // Attach Mon-Sat goal score (Saturday only counts from Nov 2 on).
+    // Attach Mon-Sat goal score (Saturday only counts from Aug 31 on).
     const gpd = dailyData.players[player.name];
     player.weeks.forEach(week => {
       const wi  = dailyData.weekOrder.indexOf(week.label);
@@ -764,12 +764,18 @@ async function loadGTData() {
     player.weeklyAvg = weeksWithScore ? totalScore / weeksWithScore : 0;
 
     let missedDaily = 0, missedWeekly = 0;
+    const missedDailyDates = [], missedWeeklyDates = [];
+    const DAY_OFFSET = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5 };
 
     player.weeks.forEach(week => {
       if (!week.pushing || week.inProgress) return;
       if (!week.score || week.score <= 0) return;
 
-      if (weeklyGoalScore(week) < getWeeklyGoal(week.label, WEEKLY_GOAL)) missedWeekly++;
+      const wkStart = parseWeekStartDate(week.label);
+      if (weeklyGoalScore(week) < getWeeklyGoal(week.label, WEEKLY_GOAL)) {
+        missedWeekly++;
+        if (wkStart) missedWeeklyDates.push(new Date(wkStart));
+      }
 
       const pd      = dailyData.players[player.name];
       const weekIdx = dailyData.weekOrder.indexOf(week.label);
@@ -777,13 +783,23 @@ async function loadGTData() {
         goalDays(week.label).forEach(day => {
           if (pd.excused && pd.excused[day] && pd.excused[day][weekIdx]) return;
           const dayScore = (pd[day] || [])[weekIdx];
-          if (dayScore > 0 && dayScore < getDailyGoal(day, week.label, currentWeekLabel)) missedDaily++;
+          if (dayScore > 0 && dayScore < getDailyGoal(day, week.label, currentWeekLabel)) {
+            missedDaily++;
+            if (wkStart) {
+              const dt = new Date(wkStart);
+              dt.setDate(dt.getDate() + DAY_OFFSET[day]);
+              missedDailyDates.push(dt);
+            }
+          }
         });
       }
     });
 
     player.missedDaily  = missedDaily;
     player.missedWeekly = missedWeekly;
+    // Dates behind the counts, oldest first (Date objects; weekly = the week's Monday)
+    player.missedDailyDates  = missedDailyDates.sort((a, b) => a - b);
+    player.missedWeeklyDates = missedWeeklyDates.sort((a, b) => a - b);
   });
 
   // Recompute overall and pushing ranks from the filtered totals.
