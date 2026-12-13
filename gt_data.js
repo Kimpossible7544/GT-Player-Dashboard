@@ -2,45 +2,50 @@
 // Serves gt_standings.html, gt_dashboard.html, and gt_projections.html
 // Depends on SheetJS (xlsx.full.min.js) already loaded on the page.
 
-// Returns true if the week has started (start date has arrived).
-function hasWeekStarted(weekLabel) {
-  const parts = weekLabel.split(" - ");
-  if (parts.length < 2) return true;
+// ---------------------------------------------------------
+// WEEK LABEL DATES
+// 2026 sheets:      "Month D - Month D"        (no year -> 2026)
+// 2027 and later:   "Month D - Month D YYYY"   (year = the END date's year)
+//   e.g. "December 28 - January 2 2027" -> Dec 28, 2026 to Jan 2, 2027
+// The old code guessed the year from today's date, which misdated
+// spring 2026 weeks as 2027 once the new year started.
+// ---------------------------------------------------------
+const LEGACY_WEEK_YEAR = 2026;
+const WEEK_LABEL_RE = /^\s*([A-Za-z]+\.? \d{1,2})\s*-\s*([A-Za-z]+\.? \d{1,2})(?:,?\s+(\d{4}))?\s*$/;
 
-  const startPart = parts[0].trim();
-  const now = new Date();
-  const year = now.getFullYear();
-
-  let startDate = new Date(`${startPart}, ${year}`);
-  if (isNaN(startDate.getTime())) return true;
-
-  if (startDate - now > 180 * 24 * 60 * 60 * 1000) {
-    startDate = new Date(`${startPart}, ${year - 1}`);
+// Returns { start, end } Dates for a week label, or null if it can't be read.
+function parseWeekRange(weekLabel) {
+  const m = WEEK_LABEL_RE.exec(String(weekLabel || ""));
+  if (!m) return null;
+  let start, end;
+  if (m[3]) {
+    const endYear = Number(m[3]);
+    end   = new Date(`${m[2]}, ${endYear}`);
+    start = new Date(`${m[1]}, ${endYear}`);
+    if (start > end) start = new Date(`${m[1]}, ${endYear - 1}`);   // Dec -> Jan week
+  } else {
+    start = new Date(`${m[1]}, ${LEGACY_WEEK_YEAR}`);
+    end   = new Date(`${m[2]}, ${LEGACY_WEEK_YEAR}`);
+    if (end < start) end = new Date(`${m[2]}, ${LEGACY_WEEK_YEAR + 1}`);
   }
-
-  return now >= startDate;
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+  return { start, end };
 }
 
-// Returns true if the week's Friday end date has fully passed.
+// Returns true if the week has started (start date has arrived).
+function hasWeekStarted(weekLabel) {
+  const r = parseWeekRange(weekLabel);
+  if (!r) return true;
+  return new Date() >= r.start;
+}
+
+// Returns true if the week's end date has fully passed.
 function isWeekComplete(weekLabel) {
-  const parts = weekLabel.split(" - ");
-  if (parts.length < 2) return true;
-
-  const endPart = parts[1].trim();
-  const now = new Date();
-  const year = now.getFullYear();
-
-  let endDate = new Date(`${endPart}, ${year}`);
-  if (isNaN(endDate.getTime())) return true;
-
-  if (endDate - now > 180 * 24 * 60 * 60 * 1000) {
-    endDate = new Date(`${endPart}, ${year - 1}`);
-  }
-
-  const completionDate = new Date(endDate);
+  const r = parseWeekRange(weekLabel);
+  if (!r) return true;
+  const completionDate = new Date(r.end);
   completionDate.setDate(completionDate.getDate() + 1);
-
-  return now >= completionDate;
+  return new Date() >= completionDate;
 }
 
 // Season start date — all charts and data begin here.
@@ -48,36 +53,41 @@ const SEASON_START = new Date("July 13, 2026");
 
 // Returns true if the week begins on or after the season start date.
 function isOnOrAfterSeasonStart(weekLabel) {
-  const parts = weekLabel.split(" - ");
-  if (parts.length < 2) return true;
-
-  const startPart = parts[0].trim();
-  const now = new Date();
-  const year = now.getFullYear();
-
-  let startDate = new Date(`${startPart}, ${year}`);
-  if (isNaN(startDate.getTime())) return true;
-
-  if (startDate - now > 180 * 24 * 60 * 60 * 1000) {
-    startDate = new Date(`${startPart}, ${year - 1}`);
-  }
-
-  return startDate >= SEASON_START;
+  const r = parseWeekRange(weekLabel);
+  if (!r) return true;
+  return r.start >= SEASON_START;
 }
 
-// Parses a "Month D - Month D" week label into the start-of-week date.
+// Parses a week label into the start-of-week date (or null).
 function parseWeekStartDate(weekLabel) {
-  const parts = (weekLabel || '').split(' - ');
-  if (parts.length < 2) return null;
-  const startPart = parts[0].trim();
-  const now = new Date();
-  const year = now.getFullYear();
-  let startDate = new Date(`${startPart}, ${year}`);
-  if (isNaN(startDate.getTime())) return null;
-  if (startDate - now > 180 * 24 * 60 * 60 * 1000) {
-    startDate = new Date(`${startPart}, ${year - 1}`);
-  }
-  return startDate;
+  const r = parseWeekRange(weekLabel);
+  return r ? r.start : null;
+}
+
+// ---------------------------------------------------------
+// ROLLING CHART WINDOW
+// Charts show the last N weeks; totals, ranks and missed goals
+// are always computed from every week. Choice is remembered per browser.
+// ---------------------------------------------------------
+const CHART_RANGE_OPTIONS = [6, 12, 0];   // 0 = all weeks
+const CHART_RANGE_DEFAULT = 6;
+function getChartRange() {
+  try {
+    const raw = localStorage.getItem("gtChartRange");
+    if (raw !== null && raw !== "") {
+      const v = Number(raw);
+      if (CHART_RANGE_OPTIONS.includes(v)) return v;
+    }
+  } catch (e) {}
+  return CHART_RANGE_DEFAULT;
+}
+function setChartRange(n) {
+  try { localStorage.setItem("gtChartRange", String(n)); } catch (e) {}
+}
+// Index to start slicing an array of `length` weeks from.
+function chartRangeStart(length) {
+  const n = getChartRange();
+  return n > 0 ? Math.max(0, length - n) : 0;
 }
 
 // Parses an MM/DD/YYYY string into a Date (or null).

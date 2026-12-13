@@ -127,7 +127,7 @@ var DAYS = [
   { day: 'FRI', theme: 'Holistic Growth',  pts: 2, col: 'G' },
   { day: 'SAT', theme: 'Enemy Buster',     pts: 4, col: 'Q' }
 ];
-var WEEK_RE = /^[A-Z][a-z]+ \d{1,2} - [A-Z][a-z]+ \d{1,2}$/;
+var WEEK_RE = /^[A-Z][a-z]+ \d{1,2} - [A-Z][a-z]+ \d{1,2}( \d{4})?$/;   // optional year on 2027+ sheets
 
 function cellVal(ws, addr) { var c = ws[addr]; return c ? c.v : null; }
 function score(ws, addr) {
@@ -160,12 +160,9 @@ function playerScores(ws) {
   return out;
 }
 function weekStart(title) {
-  var start = title.split(' - ')[0].trim(), now = new Date(), y = now.getFullYear();
-  var d = new Date(start + ', ' + y);
-  if (d - now > 180 * 864e5) d = new Date(start + ', ' + (y - 1));
-  return d;
+  return parseWeekStartDate(title);   // gt_data.js: reads the year suffix, no guessing
 }
-function shortLabel(t) { return t.replace(/([A-Z][a-z]+)/g, function (m) { return m.slice(0, 3); }).replace(' - ', ' – '); }
+function shortLabel(t) { return t.replace(/ \d{4}$/, '').replace(/([A-Z][a-z]+)/g, function (m) { return m.slice(0, 3); }).replace(' - ', ' – '); }
 
 function weekComplete(title) { return typeof isWeekComplete === 'function' ? isWeekComplete(title) : true; }
 function weekStarted(title) { return typeof hasWeekStarted === 'function' ? hasWeekStarted(title) : true; }

@@ -69,6 +69,11 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 .day-btn{background:var(--panel2);border:1px solid var(--border);color:var(--dim);padding:6px 14px;border-radius:6px;font-size:0.75rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all 0.2s;}
 .day-btn:hover{border-color:var(--accent);color:var(--accent);}
 .day-btn.active{background:var(--accent);color:var(--bg);border-color:var(--accent);}
+.range-bar{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-bottom:12px;}
+.range-bar .range-label{font-size:0.7rem;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-right:4px;}
+.range-btn{background:var(--panel2);border:1px solid var(--border);color:var(--dim);padding:6px 14px;border-radius:6px;font-size:0.75rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;transition:all 0.2s;}
+.range-btn:hover{border-color:var(--accent);color:var(--accent);}
+.range-btn.active{background:var(--accent);color:var(--bg);border-color:var(--accent);}
 .in-progress-label{display:inline-block;font-size:0.6rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--accent);background:rgba(0,255,180,0.12);padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;}
 .server-help-label{display:inline-block;font-size:0.6rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#00e5ff;background:rgba(0,229,255,0.12);padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;}
 /* Growth card */
@@ -174,6 +179,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
   <div class="wpx-grid" id="wpxGrid"></div>
   <div class="wpx-note" id="wpxNote"></div>
 </div>
+<div class="range-bar"><span class="range-label">Charts show</span><button class="range-btn" data-range="6" onclick="selectRange(6)">6 wks</button><button class="range-btn" data-range="12" onclick="selectRange(12)">12 wks</button><button class="range-btn" data-range="0" onclick="selectRange(0)">All</button></div>
 <div class="charts-grid">
 <div class="chart-card"><div class="chart-title">Weekly Score Trend</div><div class="chart-wrap chart-scroll"><div class="chart-inner"><canvas id="scoreChart"></canvas></div></div></div>
 <div class="chart-card"><div class="chart-title">Weekly Rank</div><div class="chart-wrap chart-scroll"><div class="chart-inner"><canvas id="rankChart"></canvas></div></div></div>
@@ -483,12 +489,14 @@ function loadPlayer(name) {
   renderGrowthCard(p);
   renderWpxHistoryCard(p);
 
-  var labels = p.weeks.map(function (w) { if (w.serverHelp) return w.label + ' \u2020'; return w.pushing === false ? w.label + ' *' : w.label; });
-  var scores = p.weeks.map(function (w) { return w.score; });
-  var ranks = p.weeks.map(function (w) { return w.rank; });
-  var goal = p.weeks.map(function (w) { return getWeeklyGoal(w.label, 20000000); });
-  var pointColors = p.weeks.map(function (w) { if (w.serverHelp) return SH_COLOR; return w.pushing === false ? NP_COLOR : '#00b4ff'; });
-  var rankPointColors = p.weeks.map(function (w) { if (w.serverHelp) return SH_COLOR; return w.pushing === false ? NP_COLOR : '#ffc800'; });
+  // Rolling window: charts only. Stat cards and the week table above/below use every week.
+  var cw = p.weeks.slice(chartRangeStart(p.weeks.length));
+  var labels = cw.map(function (w) { if (w.serverHelp) return w.label + ' \u2020'; return w.pushing === false ? w.label + ' *' : w.label; });
+  var scores = cw.map(function (w) { return w.score; });
+  var ranks = cw.map(function (w) { return w.rank; });
+  var goal = cw.map(function (w) { return getWeeklyGoal(w.label, 20000000); });
+  var pointColors = cw.map(function (w) { if (w.serverHelp) return SH_COLOR; return w.pushing === false ? NP_COLOR : '#00b4ff'; });
+  var rankPointColors = cw.map(function (w) { if (w.serverHelp) return SH_COLOR; return w.pushing === false ? NP_COLOR : '#ffc800'; });
 
   if (scoreChart) scoreChart.destroy();
   if (rankChart) rankChart.destroy();
@@ -512,7 +520,7 @@ function loadPlayer(name) {
     data: {
       labels: labels,
       datasets: [
-        { label: 'Score', data: scores, borderColor: '#00b4ff', backgroundColor: 'rgba(0,180,255,0.08)', borderWidth: 2.5, pointBackgroundColor: pointColors, pointRadius: 5, tension: 0.3, segment: { borderColor: function(ctx) { var i = ctx.p0DataIndex; if ((p.weeks[i] && p.weeks[i].serverHelp) || (p.weeks[i+1] && p.weeks[i+1].serverHelp)) return SH_COLOR; return (p.weeks[i] && p.weeks[i].pushing === false) || (p.weeks[i+1] && p.weeks[i+1].pushing === false) ? NP_COLOR : '#00b4ff'; } } },
+        { label: 'Score', data: scores, borderColor: '#00b4ff', backgroundColor: 'rgba(0,180,255,0.08)', borderWidth: 2.5, pointBackgroundColor: pointColors, pointRadius: 5, tension: 0.3, segment: { borderColor: function(ctx) { var i = ctx.p0DataIndex; if ((cw[i] && cw[i].serverHelp) || (cw[i+1] && cw[i+1].serverHelp)) return SH_COLOR; return (cw[i] && cw[i].pushing === false) || (cw[i+1] && cw[i+1].pushing === false) ? NP_COLOR : '#00b4ff'; } } },
         { label: 'Weekly Goal', data: goal, borderColor: '#ff3264', borderWidth: 1.5, borderDash: [6, 4], pointRadius: 0 }
       ]
     },
@@ -593,6 +601,21 @@ function playerHasSaturday(name) {
   return !!(pd && (pd.Saturday || []).some(function (s) { return s > 0; }));
 }
 
+function markRangeButtons() {
+  var n = getChartRange();
+  document.querySelectorAll('.range-btn').forEach(function (btn) {
+    btn.classList.toggle('active', Number(btn.getAttribute('data-range')) === n);
+  });
+}
+function selectRange(n) {
+  setChartRange(n);
+  markRangeButtons();
+  var sel = document.getElementById('playerSelect');
+  var name = isMaster ? sel.value : lockedPlayer;
+  if (name) loadPlayer(name);   // redraws weekly + daily charts
+}
+document.addEventListener('DOMContentLoaded', markRangeButtons);
+
 function selectDay(day) {
   selectedDay = day;
   document.querySelectorAll('.day-btn').forEach(function (btn) {
@@ -610,6 +633,7 @@ function renderDailyChart(playerName, day) {
   // All weeks from the player's first scored week (was: last 6 only)
   var firstIdx = 0;
   while (firstIdx < allScores.length - 1 && !(allScores[firstIdx] > 0)) firstIdx++;
+  firstIdx = Math.max(firstIdx, chartRangeStart(allScores.length));   // rolling window
   var recentOrder = dailyData.weekOrder.slice(firstIdx);
   var scores = allScores.slice(firstIdx);
   var p = players[playerName];
