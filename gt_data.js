@@ -303,8 +303,8 @@ async function fetchWithRetry(url, options = {}, retries = 3, baseDelay = 800) {
 }
 
 const GT_DROPBOX_URL =
-  "https://dl.dropboxusercontent.com/scl/fi/wr3mw6b3avurhjeg759yy/GTStatsFINAL.xlsm" +
-  "?rlkey=l0vgltfg8plegl3ui34u5ux47&raw=1";
+  "https://dl.dropboxusercontent.com/scl/fi/plipw5fh84qfrx0xd926i/GTStatsFINAL.xlsm" +
+  "?rlkey=6tcdmtjhd3zqiodkmjhgon4mb&raw=1";
 
 // Roster IDs are compared as digit strings ("01,030" -> "1030").
 function gtNormalizeId(value) {
