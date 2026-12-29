@@ -73,6 +73,14 @@ function parseWeekStartDate(weekLabel) {
   return r ? r.start : null;
 }
 
+function parseScoreCell(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value !== "string") return 0;
+  const normalized = value.trim().replace(/,/g, "");
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) return 0;
+  return Number(normalized);
+}
+
 // ---------------------------------------------------------
 // ROLLING CHART WINDOW
 // Charts show the last N weeks; totals, ranks and missed goals
@@ -729,11 +737,11 @@ async function loadGTData() {
       };
       DAYS.forEach(day => {
         const raw = row[dayCols[day]];
-        dayValues[day] = (typeof raw === 'number' ? raw : 0);
+        dayValues[day] = parseScoreCell(raw);
         dayValues.excused[day] = isExcusedCell(raw);
       });
       const rawSat = row[SAT_COL];
-      dayValues[SAT] = (typeof rawSat === 'number' && rawSat > 0 ? rawSat : 0);
+      dayValues[SAT] = Math.max(0, parseScoreCell(rawSat));
       dayValues.excused[SAT] = isExcusedCell(rawSat);
       const existing = byPlayer[name];
       if (existing) {
