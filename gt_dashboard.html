@@ -545,7 +545,7 @@ function loadPlayer(name) {
   scrollChartToEnd('rankChart');
 
   var tbody = document.getElementById('weekTableBody');
-  tbody.innerHTML = p.weeks.map(function (w) {
+  tbody.innerHTML = p.weeks.slice().reverse().map(function (w) {
     var sh = w.serverHelp === true;
     var np = w.pushing === false;
     var tag = sh ? ' \u2020' : (np ? ' *' : '');

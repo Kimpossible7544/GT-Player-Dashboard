@@ -225,9 +225,9 @@ async function init() {
     weekLabels = data.weekLabels;
     notPushingWeeks = data.notPushingWeeks || new Set();
     serverHelpers = data.serverHelpers || new Map();
-    var reversedWeeks = weekLabels.slice().reverse();
-    buildHeaders(reversedWeeks, data.currentWeekLabel);
-    buildRows(data.players, reversedWeeks);
+    var newestFirstWeeks = weekLabels.slice().reverse();
+    buildHeaders(newestFirstWeeks, data.currentWeekLabel);
+    buildRows(data.players, newestFirstWeeks);
     document.getElementById('npFootnote').style.display = notPushingWeeks.size > 0 ? '' : 'none';
     document.getElementById('shFootnote').style.display = serverHelpers.size > 0 ? '' : 'none';
     document.getElementById('lastUpdated').textContent = 'Data loaded \u2014 ' + new Date().toLocaleString();

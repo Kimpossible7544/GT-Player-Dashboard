@@ -326,7 +326,7 @@ function loadPlayer(name) {
     options: cdTrend
   });
   var wt = document.getElementById('weekTable');
-  var rows = sortedWeeks.map(function (w) {
+  var rows = sortedWeeks.slice().reverse().map(function (w) {
     var vsAvg = avgScore > 0 ? ((w.score - avgScore) / avgScore * 100) : 0;
     var vsStr = w.score > 0 ? (vsAvg >= 0 ? '<span style="color:var(--accent)">+' + vsAvg.toFixed(1) + '%</span>' : '<span style="color:var(--red)">' + vsAvg.toFixed(1) + '%</span>') : '-';
     var sh = w.serverHelp === true;

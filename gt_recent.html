@@ -381,10 +381,10 @@ async function init() {
     }
     notPushingWeeks = data.notPushingWeeks || new Set();
     serverHelpers = data.serverHelpers || new Map();
-    var reversedWeeks = weekLabels.slice().reverse();
-    buildHeaders(reversedWeeks, data.currentWeekLabel);
-    buildRows(scoped.players, reversedWeeks);
-    buildWeekSections(scoped.players, reversedWeeks, data.dailyData, data.currentWeekLabel);
+    var newestFirstWeeks = weekLabels.slice().reverse();
+    buildHeaders(newestFirstWeeks, data.currentWeekLabel);
+    buildRows(scoped.players, newestFirstWeeks);
+    buildWeekSections(scoped.players, newestFirstWeeks, data.dailyData, data.currentWeekLabel);
     document.getElementById('overallTag').textContent = weekLabels.length + (weekLabels.length === 1 ? ' week' : ' weeks');
     var anyNP = weekLabels.some(function (w) { return notPushingWeeks.has(w); });
     var anySH = Object.values(scoped.players).some(function (p) { return p.weeks.some(function (w) { return w.serverHelp; }); });

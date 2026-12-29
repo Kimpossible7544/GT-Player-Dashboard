@@ -32,6 +32,15 @@ function parseWeekRange(weekLabel) {
   return { start, end };
 }
 
+function shouldCountWeekForJoinDate(week, joinDate) {
+  const range = parseWeekRange(week.label);
+  if (!range) return false;
+  if (range.start >= joinDate) return true;
+
+  // Keep the entire partial join week when the player has any weekly score.
+  return range.start <= joinDate && range.end >= joinDate && (week.score || 0) > 0;
+}
+
 // Returns true if the week has started (start date has arrived).
 function hasWeekStarted(weekLabel) {
   const r = parseWeekRange(weekLabel);
@@ -507,10 +516,6 @@ async function loadGTData() {
 
   const currentWeekLabel = weekLabels.find(label => !isWeekComplete(label)) || null;
 
-  weekLabels.reverse();
-  weekTotalCols.reverse();
-  weekRankCols.reverse();
-
   // =========================================================
   // BUILD PLAYER OBJECTS
   // =========================================================
@@ -754,8 +759,9 @@ async function loadGTData() {
       });
       dailyData.players[name].rank.push(pd ? (pd.rank || null) : null);
 
-      if (!hasAggregateColumns) {
-        const week = players[name].weeks[weekIndex];
+      const week = players[name].weeks[weekIndex];
+      const hasSheetScores = pd && DAYS.some(day => pd[day] > 0);
+      if (!hasAggregateColumns || week.inProgress || hasSheetScores) {
         week.score = pd ? DAYS.reduce((total, day) => total + (pd[day] || 0), 0) : 0;
         week.rank = pd ? pd.rank : null;
       }
@@ -773,10 +779,7 @@ async function loadGTData() {
     if (player.joinDate) {
       const joinDate = parseDateMMDDYYYY(player.joinDate);
       if (joinDate) {
-        player.weeks = player.weeks.filter(week => {
-          const weekStart = parseWeekStartDate(week.label);
-          return weekStart && weekStart >= joinDate;
-        });
+        player.weeks = player.weeks.filter(week => shouldCountWeekForJoinDate(week, joinDate));
       }
     }
 
