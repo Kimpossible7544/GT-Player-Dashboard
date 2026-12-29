@@ -494,7 +494,7 @@ async function loadGTData() {
     if (!h || typeof h !== "string") break;
     const match = h.match(/Weekly Total \((.+)\)/);
     if (!match) break;
-    const label = match[1];
+    const label = match[1].trim();
     if (!hasWeekStarted(label)) {
       console.log(`[GT] Skipping future week: ${label}`);
       continue;
@@ -508,7 +508,8 @@ async function loadGTData() {
 
   // Include a started weekly sheet even before Player Tracking has its
   // aggregate columns for that week.
-  for (const label of workbook.SheetNames) {
+  for (const rawLabel of workbook.SheetNames) {
+    const label = rawLabel.trim();
     if (!WEEK_LABEL_RE.test(label) || !hasWeekStarted(label) || !isOnOrAfterSeasonStart(label)) continue;
     if (!weekColumnsByLabel.has(label)) weekColumnsByLabel.set(label, { total: -1, rank: -1 });
   }
@@ -706,7 +707,8 @@ async function loadGTData() {
   });
 
   for (const weekLabel of weekLabels) {
-    if (!workbook.SheetNames.includes(weekLabel)) {
+    const weekSheetName = workbook.SheetNames.find(name => name.trim() === weekLabel);
+    if (!weekSheetName) {
       Object.keys(players).forEach(name => {
         DAYS.concat(SAT).forEach(day => {
           dailyData.players[name][day].push(0);
@@ -718,7 +720,7 @@ async function loadGTData() {
     }
 
     const weekRows = XLSX.utils.sheet_to_json(
-      workbook.Sheets[weekLabel],
+      workbook.Sheets[weekSheetName],
       { header: 1, defval: null }
     );
 
