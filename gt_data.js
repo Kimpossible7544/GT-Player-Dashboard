@@ -459,9 +459,7 @@ async function loadGTData() {
   // =========================================================
   // PARSE WEEK COLUMNS
   // =========================================================
-  const weekLabels    = [];
-  const weekTotalCols = [];
-  const weekRankCols  = [];
+  const weekColumnsByLabel = new Map();
 
   let weekStartCol = -1;
   for (let c = 0; c < headers.length; c++) {
@@ -488,10 +486,22 @@ async function loadGTData() {
       console.log(`[GT] Skipping pre-season week: ${label}`);
       continue;
     }
-    weekLabels.push(label);
-    weekTotalCols.push(c);
-    weekRankCols.push(c + 1);
+    weekColumnsByLabel.set(label, { total: c, rank: c + 1 });
   }
+
+  // Include a started weekly sheet even before Player Tracking has its
+  // aggregate columns for that week.
+  for (const label of workbook.SheetNames) {
+    if (!WEEK_LABEL_RE.test(label) || !hasWeekStarted(label) || !isOnOrAfterSeasonStart(label)) continue;
+    if (!weekColumnsByLabel.has(label)) weekColumnsByLabel.set(label, { total: -1, rank: -1 });
+  }
+
+  const orderedWeekColumns = Array.from(weekColumnsByLabel.entries())
+    .map(([label, columns]) => ({ label, ...columns }))
+    .sort((a, b) => parseWeekStartDate(a.label) - parseWeekStartDate(b.label));
+  const weekLabels = orderedWeekColumns.map(week => week.label);
+  const weekTotalCols = orderedWeekColumns.map(week => week.total);
+  const weekRankCols = orderedWeekColumns.map(week => week.rank);
 
   if (weekLabels.length === 0) throw new Error("No valid weeks found.");
 
@@ -734,6 +744,8 @@ async function loadGTData() {
       }
     }
 
+    const weekIndex = weekLabels.indexOf(weekLabel);
+    const hasAggregateColumns = weekTotalCols[weekIndex] >= 0;
     Object.keys(players).forEach(name => {
       const pd = byPlayer[name];
       DAYS.concat(SAT).forEach(day => {
@@ -741,6 +753,12 @@ async function loadGTData() {
         dailyData.players[name].excused[day].push(pd ? !!pd.excused[day] : false);
       });
       dailyData.players[name].rank.push(pd ? (pd.rank || null) : null);
+
+      if (!hasAggregateColumns) {
+        const week = players[name].weeks[weekIndex];
+        week.score = pd ? DAYS.reduce((total, day) => total + (pd[day] || 0), 0) : 0;
+        week.rank = pd ? pd.rank : null;
+      }
     });
   }
 
