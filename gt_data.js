@@ -954,6 +954,116 @@ async function loadGTData() {
   }
 
   // =========================================================
+  // RADAR (LastZ Radar API data, imported by the Radar VBA module)
+  // Optional: every part is skipped quietly when its sheet is missing, so
+  // the rest of the site never depends on it. Rows are matched to players
+  // by Player ID (Roster), never by game name.
+  //   Radar:         A=Player ID, B=Roster Name, C=Game Name, D=UID, E=Matched By,
+  //                  F=Renamed, G=Previous Names, H=Rank, I=HQ Level, J=Power,
+  //                  K=Buildings, L=Science, M=Army, N=Heroes, O=Vehicle,
+  //                  P=Kills, Q=Joined (most recent), R=Pulled
+  //   Radar History: A=Date, B=Player ID, C=UID, D=Game Name, E=Power,
+  //                  F=Rank, G=HQ Level, H=Army Power
+  //   Radar Squads:  A=Date, B=Player ID, C=UID, D=Game Name, E=Squad #,
+  //                  F=Power, G=Troop Types, H=Heroes, I=Seen At
+  // =========================================================
+  const radarAll = [];
+  try {
+    const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+    const dateOf = (v) => (v instanceof Date && !isNaN(v.getTime()) ? v : null);
+    const radarPlayer = (rawId, rosterName) => {
+      const id = normalizeId(rawId);
+      if (!id) return null;
+      const name = gtIdToPlayer[id] || rosterName;
+      if (name && players[name]) return players[name];
+      const resolved = name ? resolvePlayerName(name, id) : null;
+      return resolved && players[resolved] ? players[resolved] : null;
+    };
+    const sheetRows = (sheetName) => workbook.SheetNames.includes(sheetName)
+      ? XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: null })
+      : null;
+
+    const rRows = sheetRows("Radar");
+    if (rRows) {
+      for (let r = 1; r < rRows.length; r++) {
+        const row = rRows[r];
+        if (!row || (!row[0] && !row[2])) continue;
+        const rec = {
+          id:        normalizeId(row[0]) || null,
+          rosterName: row[1] ? String(row[1]).trim() : null,
+          gameName:  row[2] ? String(row[2]).trim() : null,
+          uid:       row[3] ? String(row[3]).replace(/[="\s]/g, "") : null,
+          rank:      row[7] ? String(row[7]).trim() : null,
+          hqLevel:   num(row[8]),
+          power:     num(row[9]),
+          buildings: num(row[10]),
+          science:   num(row[11]),
+          army:      num(row[12]),
+          heroes:    num(row[13]),
+          vehicle:   num(row[14]),
+          kills:     num(row[15]),
+          pulled:    dateOf(row[17]),
+          squads:    []
+        };
+        const p = radarPlayer(row[0], rec.rosterName);
+        if (p) {
+          p.radar = rec;
+          rec.playerName = p.name;
+        }
+        radarAll.push(rec);
+      }
+    }
+
+    const hRows = sheetRows("Radar History");
+    if (hRows) {
+      for (let r = 1; r < hRows.length; r++) {
+        const row = hRows[r];
+        const d = row && dateOf(row[0]);
+        if (!d) continue;
+        const p = radarPlayer(row[1], null);
+        if (!p) continue;
+        (p.radarHistory = p.radarHistory || []).push({
+          date: d, power: num(row[4]), rank: row[5] ? String(row[5]) : null,
+          hqLevel: num(row[6]), army: num(row[7])
+        });
+      }
+      Object.values(players).forEach(p => {
+        if (p.radarHistory) p.radarHistory.sort((a, b) => a.date - b.date);
+      });
+    }
+
+    const sRows = sheetRows("Radar Squads");
+    if (sRows) {
+      // Squads follow the UID, so players with no Player ID yet still get them in the alliance table
+      const radarByUid = {};
+      radarAll.forEach(rec => { if (rec.uid) radarByUid[rec.uid] = rec; });
+      for (let r = 1; r < sRows.length; r++) {
+        const row = sRows[r];
+        if (!row || num(row[5]) === null) continue;
+        const squad = {
+          n: num(row[4]), power: num(row[5]),
+          troops: row[6] ? String(row[6]) : "",
+          heroes: row[7] ? String(row[7]) : ""
+        };
+        const uid = row[2] ? String(row[2]).replace(/[="\s]/g, "") : "";
+        const p = radarPlayer(row[1], null);
+        if (p) {
+          p.radarSquads = p.radarSquads || { date: dateOf(row[0]), squads: [] };
+          p.radarSquads.squads.push(squad);
+        }
+        if (uid && radarByUid[uid]) radarByUid[uid].squads.push(squad);
+      }
+      const byN = (a, b) => (a.n || 0) - (b.n || 0);
+      Object.values(players).forEach(p => { if (p.radarSquads) p.radarSquads.squads.sort(byN); });
+      radarAll.forEach(rec => rec.squads.sort(byN));
+    }
+
+    if (rRows || hRows || sRows) console.log(`[GT] Radar parsed: ${radarAll.length} players.`);
+  } catch (err) {
+    console.warn("[GT] Radar data skipped:", err.message);
+  }
+
+  // =========================================================
   // MASTER IDS — rows ticked in column C of the "Master IDs" sheet.
   // =========================================================
   const masterIds = gtParseMasterIds(workbook);
@@ -1116,6 +1226,7 @@ async function loadGTData() {
     idToPlayer,
     masterIds,
     rosterRanks,
+    radarAll,
     DAILY_GOALS: DAILY_GOALS_V2,
     WEEKLY_GOAL: WEEKLY_GOAL_V2
   };

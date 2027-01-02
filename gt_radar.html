@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GT — Radar</title>
+<script>document.write('<scr'+'ipt src="gt_auth.js?v='+Date.now()+'"></scr'+'ipt>');</script>
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/x-icon" href="favicon.ico">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>document.write('<scr'+'ipt src="gt_data.js?v='+Date.now()+'"></scr'+'ipt>');</script>
+<style>
+:root{--bg:#0a0a0f;--panel:#111118;--panel2:#1a1a24;--accent:#00ffb4;--accent2:#00b4ff;--accent3:#b464ff;--gold:#ffc800;--hi:#00b4ff;--red:#ff3264;--text:#dcdce8;--dim:#6b6b88;--border:#2a2a3a;--nav-h:60px;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
+body::before{content:'';position:fixed;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at 20% 20%,rgba(255,200,0,0.04) 0%,transparent 60%),radial-gradient(ellipse at 80% 80%,rgba(0,180,255,0.04) 0%,transparent 60%);pointer-events:none;z-index:0;}
+nav{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:var(--nav-h);background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;backdrop-filter:blur(10px);}
+.nav-brand{display:flex;align-items:center;gap:10px;text-decoration:none;}
+.nav-brand img{height:36px;width:36px;object-fit:contain;border-radius:6px;}
+.nav-brand span{font-size:1.2rem;font-weight:800;color:var(--accent);letter-spacing:2px;}
+.nav-links a{color:var(--dim);text-decoration:none;margin-left:20px;font-size:0.85rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;transition:color 0.2s;}
+.nav-links a:hover,.nav-links a.active{color:var(--accent);}
+.page-wrap{position:relative;z-index:1;padding:24px 20px 40px;}
+.header{margin-bottom:20px;}
+.header h1{font-size:1.8rem;font-weight:900;color:var(--hi);letter-spacing:3px;text-transform:uppercase;}
+.header p{color:var(--dim);margin-top:4px;font-size:0.8rem;letter-spacing:1px;}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px;}
+@media(max-width:900px){.summary{grid-template-columns:repeat(2,1fr);}}
+.summary-card{background:var(--panel);border-radius:10px;padding:14px 12px;border-top:3px solid var(--hi);text-align:center;}
+.summary-label{font-size:0.65rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);margin-bottom:8px;}
+.summary-value{font-size:1.3rem;font-weight:900;color:var(--hi);font-family:'Courier New',monospace;}
+.search-bar{margin-bottom:16px;}
+.search-bar input{background:var(--panel);border:1px solid var(--border);color:var(--text);padding:10px 16px;border-radius:8px;font-size:0.9rem;width:280px;outline:none;font-family:inherit;transition:border-color 0.2s;}
+.search-bar input:focus{border-color:var(--hi);}
+.search-bar input::placeholder{color:var(--dim);}
+.table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border);}
+table{width:100%;border-collapse:collapse;font-size:0.82rem;}
+thead tr{background:var(--panel);}
+th{padding:12px 14px;text-align:left;font-size:0.72rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);border-bottom:2px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none;}
+th:hover{color:var(--text);}
+th.sorted-asc::after{content:' \25B2 ';font-size:0.65rem;}
+th.sorted-desc::after{content:' \25BC ';font-size:0.65rem;}
+th.gold{color:var(--hi);border-bottom-color:var(--hi);}
+th.accent{color:var(--accent);border-bottom-color:var(--accent);}
+td{padding:10px 14px;border-bottom:1px solid var(--border);white-space:nowrap;}
+tbody tr.player-row{background:var(--panel2);transition:background 0.15s;}
+tbody tr.player-row:nth-of-type(even){background:var(--panel);}
+tbody tr.player-row:hover{background:rgba(255,200,0,0.06);cursor:pointer;}
+.rank-1{color:var(--gold);font-weight:900;font-size:1rem;}
+.rank-2{color:#c0c0c0;font-weight:800;}
+.rank-3{color:#cd7f32;font-weight:800;}
+.player-name{font-weight:700;color:var(--text);}
+.power{font-family:'Courier New',monospace;color:var(--hi);font-weight:600;}
+.level{font-family:'Courier New',monospace;color:var(--accent3);}
+.delta{font-family:'Courier New',monospace;font-weight:700;}
+.delta-pos{color:var(--accent);}
+.delta-neg{color:var(--red);}
+.delta-neu{color:var(--dim);}
+.snap-date{color:var(--dim);font-size:0.78rem;}
+.expander{color:var(--dim);font-size:0.7rem;}
+.chart-row td{background:var(--bg);padding:18px 20px;}
+.chart-title{font-size:0.72rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-bottom:12px;}
+.chart-wrap{position:relative;height:240px;}
+.chart-empty{color:var(--dim);font-size:0.85rem;font-style:italic;}
+.wpx-tag{display:inline-block;font-size:0.6rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--hi);background:rgba(0,180,255,0.12);padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;}
+.loading{text-align:center;padding:60px 20px;color:var(--dim);font-size:1rem;letter-spacing:1px;}
+.loading .spinner{display:inline-block;width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--hi);border-radius:50%;animation:spin 0.8s linear infinite;margin-bottom:16px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error-msg{text-align:center;padding:40px 20px;color:var(--red);font-size:0.95rem;}
+.heat{font-family:'Courier New',monospace;font-weight:600;}
+.tag-noid{display:inline-block;font-size:0.6rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--red);background:rgba(255,50,100,0.12);padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;}
+.legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;color:var(--dim);font-size:0.72rem;margin:0 0 12px;}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle;}
+.empty-state{text-align:center;padding:50px 20px;color:var(--dim);font-size:0.95rem;line-height:1.6;}
+@media(max-width:768px){.header h1{font-size:1.3rem;}th,td{padding:8px 10px;}.search-bar input{width:100%;}}
+</style>
+</head>
+<body>
+<nav>
+<a class="nav-brand" href="index.html">
+<img src="icon.png" alt="GT Logo" onerror="this.style.display='none'"/>
+<span>GT ALLIANCE</span>
+</a>
+<div class="nav-links">
+<a href="gt_standings.html">Standings</a>
+<a href="gt_dashboard.html">Dashboard</a>
+<a href="gt_power.html">Power</a>
+<a href="gt_radar.html" class="active">Radar</a>
+<a href="gt_projections.html">Projections</a>
+<a href="gt_recent.html" id="recentNavLink" style="display:none;">Since Aug 31</a>
+</div>
+</nav>
+<div class="page-wrap">
+<div class="header">
+<h1>Radar &mdash; Alliance Power</h1>
+<p id="lastUpdated">Loading data...</p>
+</div>
+<div class="summary" id="summary" style="display:none;">
+<div class="summary-card"><div class="summary-label">Players</div><div class="summary-value" id="sumPlayers">&mdash;</div></div>
+<div class="summary-card"><div class="summary-label">Total HQ Power</div><div class="summary-value" id="sumTotal">&mdash;</div></div>
+<div class="summary-card"><div class="summary-label">Average HQ Power</div><div class="summary-value" id="sumAvg">&mdash;</div></div>
+<div class="summary-card"><div class="summary-label">Data From</div><div class="summary-value" id="sumDate">&mdash;</div></div>
+</div>
+<div class="search-bar">
+<input type="text" id="search" placeholder="Search players..." onkeyup="render()" />
+</div>
+<div class="legend" id="legend" style="display:none;"><span><i style="background:rgba(255,50,100,0.35)"></i>bottom of the alliance</span><span><i style="background:rgba(0,255,180,0.30)"></i>top of the alliance</span><span>Shading compares each column separately. Click a column to sort, a player to open their dashboard.</span></div>
+<div class="table-wrap">
+<table id="radar">
+<thead><tr id="headerRow"></tr></thead>
+<tbody id="radarBody">
+<tr><td colspan="13" class="loading"><div class="spinner"></div><br>Loading data from Dropbox...</td></tr>
+</tbody>
+</table>
+</div>
+<p style="color:var(--dim);font-size:0.72rem;margin-top:10px;letter-spacing:0.5px;">From LastZ Radar, imported into the workbook with the Radar macro. Power in millions. Squads are sorted strongest first, not by formation number. Army power drops while troops are marching or in the hospital.</p>
+</div>
+<script>
+var rows = [];
+var sortKey = 'power', sortDesc = true;
+
+var COLS = [
+  { key: 'name',      label: 'Player',     text: true },
+  { key: 'rank',      label: 'Rank',       text: true },
+  { key: 'hqLevel',   label: 'HQ Lv' },
+  { key: 'power',     label: 'HQ Power',   heat: true, m: true },
+  { key: 'buildings', label: 'Buildings',  heat: true, m: true },
+  { key: 'science',   label: 'Science',    heat: true, m: true },
+  { key: 'army',      label: 'Army',       heat: true, m: true },
+  { key: 'heroes',    label: 'Heroes',     heat: true, m: true },
+  { key: 'vehicle',   label: 'Vehicle',    heat: true, m: true },
+  { key: 'sq1',       label: 'Squad 1',    heat: true, m: true },
+  { key: 'sq2',       label: 'Squad 2',    heat: true, m: true },
+  { key: 'sq3',       label: 'Squad 3',    heat: true, m: true },
+  { key: 'sq4',       label: 'Squad 4',    heat: true, m: true }
+];
+
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function fmtM(n) { return (n === null || n === undefined) ? '\u2014' : (n / 1000000).toFixed(1) + ' M'; }
+function fmtDate(d) { return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '\u2014'; }
+
+// Percentile of v within its column -> background tint (red low, green high).
+var colStats = {};
+function buildStats() {
+  COLS.forEach(function (c) {
+    if (!c.heat) return;
+    colStats[c.key] = rows.map(function (r) { return r[c.key]; }).filter(function (v) { return v !== null; }).sort(function (a, b) { return a - b; });
+  });
+}
+function heatBg(key, v) {
+  var arr = colStats[key];
+  if (v === null || !arr || arr.length < 4) return '';
+  var lo = 0, hi = arr.length;
+  while (lo < hi) { var mid = (lo + hi) >> 1; if (arr[mid] < v) lo = mid + 1; else hi = mid; }
+  var p = lo / (arr.length - 1);
+  if (p <= 0.25) return 'background:rgba(255,50,100,' + (0.35 - p * 0.9).toFixed(2) + ');';
+  if (p >= 0.75) return 'background:rgba(0,255,180,' + ((p - 0.75) * 1.2).toFixed(2) + ');';
+  return '';
+}
+
+function buildHeaders() {
+  document.getElementById('headerRow').innerHTML = COLS.map(function (c) {
+    var cls = c.key === sortKey ? (sortDesc ? 'sorted-desc' : 'sorted-asc') : '';
+    return '<th class="' + cls + '" onclick="sortBy(\'' + c.key + '\')">' + c.label + '</th>';
+  }).join('');
+}
+
+function sortBy(key) {
+  if (sortKey === key) sortDesc = !sortDesc;
+  else { sortKey = key; sortDesc = !COLS.find(function (c) { return c.key === key; }).text; }
+  render();
+}
+
+function render() {
+  buildHeaders();
+  var q = (document.getElementById('search').value || '').toLowerCase();
+  var list = rows.filter(function (r) { return !q || r.search.indexOf(q) >= 0; });
+  list.sort(function (a, b) {
+    var x = a[sortKey], y = b[sortKey];
+    if (x === null || x === undefined) return 1;
+    if (y === null || y === undefined) return -1;
+    var d = (typeof x === 'string') ? x.localeCompare(y, undefined, { sensitivity: 'base' }) : x - y;
+    return sortDesc ? -d : d;
+  });
+  document.getElementById('radarBody').innerHTML = list.length ? list.map(function (r) {
+    var click = r.playerName ? ' onclick="location.href=\'gt_dashboard.html?player=' + encodeURIComponent(r.playerName) + '\'"' : '';
+    return '<tr class="player-row"' + click + '>' + COLS.map(function (c) {
+      var v = r[c.key];
+      if (c.key === 'name') {
+        var sub = (r.gameName && r.gameName !== v) ? '<div class="snap-date">' + esc(r.gameName) + '</div>' : '';
+        return '<td><span class="player-name">' + esc(v) + '</span>' + (r.id ? '' : '<span class="tag-noid">no ID</span>') + sub + '</td>';
+      }
+      if (c.key === 'rank') return '<td class="level">' + (v ? esc(v) : '\u2014') + '</td>';
+      if (c.key === 'hqLevel') return '<td class="level">' + (v || '\u2014') + '</td>';
+      return '<td class="heat" style="' + heatBg(c.key, v) + '">' + fmtM(v) + '</td>';
+    }).join('') + '</tr>';
+  }).join('') : '<tr><td colspan="13" class="empty-state">No players match.</td></tr>';
+}
+
+async function init() {
+  buildHeaders();
+  try {
+    var data = await loadGTData();
+    var all = data.radarAll || [];
+    document.getElementById('lastUpdated').textContent = 'Data loaded \u2014 ' + new Date().toLocaleString();
+    if (!all.length) {
+      document.getElementById('radarBody').innerHTML = '<tr><td colspan="13" class="empty-state">No Radar data in the workbook yet.<br>Run the <b>ImportRadarCSV</b> macro in GTStatsFINAL and save it to Dropbox.</td></tr>';
+      return;
+    }
+    rows = all.map(function (r) {
+      var sq = r.squads || [];
+      var name = r.playerName || r.rosterName || r.gameName || '?';
+      return {
+        id: r.id, playerName: r.playerName || null, name: name, gameName: r.gameName,
+        rank: r.rank, hqLevel: r.hqLevel, power: r.power, buildings: r.buildings, science: r.science,
+        army: r.army, heroes: r.heroes, vehicle: r.vehicle, pulled: r.pulled,
+        sq1: sq[0] ? sq[0].power : null, sq2: sq[1] ? sq[1].power : null,
+        sq3: sq[2] ? sq[2].power : null, sq4: sq[3] ? sq[3].power : null,
+        search: (name + ' ' + (r.gameName || '')).toLowerCase()
+      };
+    });
+    var powers = rows.map(function (r) { return r.power; }).filter(function (v) { return v !== null; });
+    var total = powers.reduce(function (a, b) { return a + b; }, 0);
+    var latest = rows.reduce(function (d, r) { return (r.pulled && (!d || r.pulled > d)) ? r.pulled : d; }, null);
+    document.getElementById('sumPlayers').textContent = rows.length;
+    document.getElementById('sumTotal').textContent = (total / 1e9).toFixed(1) + ' G';
+    document.getElementById('sumAvg').textContent = powers.length ? (total / powers.length / 1e6).toFixed(1) + ' M' : '\u2014';
+    document.getElementById('sumDate').textContent = fmtDate(latest);
+    document.getElementById('summary').style.display = '';
+    document.getElementById('legend').style.display = '';
+    buildStats();
+    render();
+  } catch (e) {
+    document.getElementById('radarBody').innerHTML = '<tr><td colspan="13" class="error-msg">Failed to load data: ' + esc(e.message) + '</td></tr>';
+    document.getElementById('lastUpdated').textContent = 'Error loading data';
+  }
+}
+
+window.addEventListener('DOMContentLoaded', init);
+</script>
+<script>
+if (sessionStorage.getItem('gtGoalsAuth') === '1'){
+  var rl = document.getElementById('recentNavLink');
+  if (rl) rl.style.display = '';
+}
+</script>
+<footer style="text-align:center;padding:12px;font-size:0.65rem;opacity:0.7;color:#c084fc;">Made with Love by DeadPoolSurvivr</footer>
+</body></html>
