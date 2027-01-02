@@ -19,6 +19,10 @@ Provides individual player analytics including score trends, rank history, goal 
 - **Arena Power and HQ Power tracking** — historical power tracking with baseline comparison and growth-since-joining metrics
 - **Role-based access** — roster-ID login system with master password for full alliance view
 
+### Radar (optional, LastZ Radar API)
+
+`lastz_pull.py` (run on Kim's PC) saves weekly CSVs from the LastZ Radar API. The **Radar** VBA module (`Radar.bas`, macro `ImportRadarCSV`) loads them into three sheets of their own: **Radar**, **Radar IDs** (game UID to Player ID, permanent), **Radar History**, plus **Radar Squads**. The site reads these by name for the Power Breakdown, Power Over Time and Squads cards on the Dashboard and the master-only **Radar** page. If the sheets are missing, those cards and the page stay empty and nothing else changes.
+
 ---
 
 ## Tech Stack

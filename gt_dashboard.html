@@ -129,6 +129,30 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 .wpx-delta-label{font-size:0.65rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--dim);}
 .wpx-delta-val{font-family:'Courier New',monospace;font-size:0.95rem;font-weight:900;}
 .wpx-note{font-size:0.65rem;color:var(--dim);margin-top:12px;font-style:italic;}
+/* Radar (LastZ Radar API) cards */
+.radar-card{background:var(--panel);border-radius:12px;padding:20px;border:1px solid var(--border);border-top:3px solid var(--accent2);margin-bottom:28px;}
+.radar-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.radar-head .chart-title{margin-bottom:0;}
+.radar-date{font-size:0.65rem;color:var(--dim);letter-spacing:0.5px;}
+.radar-top{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;}
+@media(max-width:700px){.radar-top{grid-template-columns:repeat(2,1fr);}}
+.radar-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--panel2);margin:4px 0 14px;}
+.radar-bar span{display:block;height:100%;}
+.radar-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+@media(max-width:900px){.radar-grid{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:600px){.radar-grid{grid-template-columns:repeat(2,1fr);}}
+.radar-part{background:var(--panel2);border-radius:10px;padding:12px;border-left:3px solid var(--border);}
+.radar-part .gs-label{margin-bottom:6px;}
+.radar-part .gs-val{font-size:0.95rem;}
+.radar-pct{font-size:0.7rem;color:var(--dim);margin-top:2px;}
+.radar-note{font-size:0.65rem;color:var(--dim);margin-top:12px;font-style:italic;}
+.squad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+@media(max-width:900px){.squad-grid{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:600px){.squad-grid{grid-template-columns:1fr;}}
+.squad{background:var(--panel2);border-radius:10px;padding:12px;border-left:3px solid var(--accent3);}
+.squad-power{font-family:'Courier New',monospace;font-size:1.1rem;font-weight:900;color:var(--accent3);margin:2px 0 8px;}
+.squad-line{font-size:0.72rem;color:var(--text);line-height:1.45;margin-top:4px;}
+.squad-line b{color:var(--dim);font-weight:700;letter-spacing:0.5px;}
 /* Login screen */
 .logout-btn{background:none;border:1px solid var(--border);color:var(--dim);padding:6px 14px;border-radius:6px;font-size:0.75rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;margin-left:16px;transition:all 0.2s;}
 .logout-btn:hover{border-color:var(--red);color:var(--red);}
@@ -145,6 +169,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
 <a href="gt_standings.html">Standings</a>
 <a href="gt_dashboard.html" class="active">Dashboard</a>
 <a href="gt_power.html">Power</a>
+<a href="gt_radar.html">Radar</a>
 <a href="gt_projections.html">Projections</a>
 <a href="gt_recent.html" id="recentNavLink" style="display:none;">Since Aug 31</a>
 <button class="logout-btn" onclick="gtLogout()">Logout</button>
@@ -178,6 +203,25 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:16px 2
   <div class="wpx-header"><span class="wpx-title">WPX History</span><span class="wpx-dates" id="wpxDates"></span></div>
   <div class="wpx-grid" id="wpxGrid"></div>
   <div class="wpx-note" id="wpxNote"></div>
+</div>
+<!-- Radar: power breakdown (LastZ Radar API, optional) -->
+<div id="radarCard" class="radar-card" style="display:none;">
+  <div class="radar-head"><span class="chart-title">Power Breakdown</span><span class="radar-date" id="radarDate"></span></div>
+  <div class="radar-top" id="radarTop"></div>
+  <div class="radar-bar" id="radarBar"></div>
+  <div class="radar-grid" id="radarGrid"></div>
+  <div class="radar-note">Army power counts troops at home, so it drops when troops are marching or in the hospital.</div>
+</div>
+<!-- Radar: power over time -->
+<div id="radarChartCard" class="radar-card" style="display:none;">
+  <div class="radar-head"><span class="chart-title">Power Over Time</span><span class="radar-date" id="radarChartNote"></span></div>
+  <div class="chart-wrap chart-scroll"><div class="chart-inner"><canvas id="radarChart"></canvas></div></div>
+</div>
+<!-- Radar: squads -->
+<div id="squadsCard" class="radar-card" style="display:none;border-top-color:var(--accent3);">
+  <div class="radar-head"><span class="chart-title">Squads</span><span class="radar-date" id="squadsDate"></span></div>
+  <div class="squad-grid" id="squadGrid"></div>
+  <div class="radar-note">Sorted strongest first, not by formation number. Only squads LastZ Radar has seen are shown.</div>
 </div>
 <div class="range-bar"><span class="range-label">Charts show</span><button class="range-btn" data-range="6" onclick="selectRange(6)">6 wks</button><button class="range-btn" data-range="12" onclick="selectRange(12)">12 wks</button><button class="range-btn" data-range="0" onclick="selectRange(0)">All</button></div>
 <div class="charts-grid">
@@ -469,6 +513,96 @@ function renderWpxHistoryCard(p) {
   noteEl.style.display = noteEl.textContent ? 'block' : 'none';
 }
 
+// ---------- Radar (LastZ Radar API) cards: hidden when there's no data ----------
+var radarChart = null;
+var RADAR_PARTS = [
+  { key: 'buildings', label: 'Buildings', color: '#00b4ff' },
+  { key: 'science',   label: 'Science',   color: '#b464ff' },
+  { key: 'army',      label: 'Army',      color: '#ff3264' },
+  { key: 'heroes',    label: 'Heroes',    color: '#ffc800' },
+  { key: 'vehicle',   label: 'Vehicle',   color: '#00ffb4' }
+];
+function radarM(n) { return (n === null || n === undefined) ? '-' : (n / 1000000).toFixed(2) + ' M'; }
+function radarDate(d) { return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; }
+function radarEsc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function renderRadarCard(p) {
+  var card = document.getElementById('radarCard');
+  var r = p.radar;
+  if (!r || r.power === null) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  document.getElementById('radarDate').textContent = r.pulled ? 'as of ' + radarDate(r.pulled) : '';
+  var tile = function (label, value, cls) {
+    return '<div class="growth-stat gs-hq"><div class="gs-label">' + label + '</div><div class="gs-val ' + cls + '">' + value + '</div></div>';
+  };
+  document.getElementById('radarTop').innerHTML =
+    tile('HQ Power', radarM(r.power), 'blue') +
+    tile('HQ Level', r.hqLevel || '-', 'purple') +
+    tile('Rank', r.rank || '-', 'gold') +
+    tile('Kills', r.kills ? r.kills.toLocaleString() : '-', 'blue');
+  var sum = RADAR_PARTS.reduce(function (a, k) { return a + (r[k.key] || 0); }, 0);
+  document.getElementById('radarBar').innerHTML = sum ? RADAR_PARTS.map(function (k) {
+    return '<span title="' + k.label + '" style="width:' + ((r[k.key] || 0) / sum * 100).toFixed(2) + '%;background:' + k.color + ';"></span>';
+  }).join('') : '';
+  document.getElementById('radarGrid').innerHTML = RADAR_PARTS.map(function (k) {
+    var v = r[k.key];
+    var pct = (sum && v !== null) ? Math.round(v / sum * 100) + '% of breakdown' : '';
+    return '<div class="radar-part" style="border-left-color:' + k.color + ';"><div class="gs-label">' + k.label + '</div>' +
+      '<div class="gs-val" style="color:' + k.color + ';">' + radarM(v) + '</div><div class="radar-pct">' + pct + '</div></div>';
+  }).join('');
+}
+
+function renderRadarChart(p) {
+  var card = document.getElementById('radarChartCard');
+  var h = (p.radarHistory || []).filter(function (x) { return x.power !== null; });
+  if (radarChart) { radarChart.destroy(); radarChart = null; }
+  if (!h.length) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  document.getElementById('radarChartNote').textContent = h.length === 1
+    ? 'First import ' + radarDate(h[0].date) + ' \u2014 adds a point every time you import'
+    : h.length + ' imports since ' + radarDate(h[0].date);
+  var labels = h.map(function (x) { return radarDate(x.date); });
+  sizeScrollChart('radarChart', labels.length, 70);
+  radarChart = new Chart(document.getElementById('radarChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        { label: 'HQ Power', data: h.map(function (x) { return x.power; }), borderColor: '#00b4ff', backgroundColor: 'rgba(0,180,255,0.08)', borderWidth: 2.5, pointRadius: 5, tension: 0.3, fill: true },
+        { label: 'Army Power', data: h.map(function (x) { return x.army; }), borderColor: '#ff3264', borderWidth: 1.5, borderDash: [5, 4], pointRadius: 3, tension: 0.3 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#6b6b88', font: { size: 11 } } },
+        tooltip: { backgroundColor: '#1a1a24', titleColor: '#00ffb4', bodyColor: '#dcdce8', borderColor: '#2a2a3a', borderWidth: 1,
+          callbacks: { label: function (ctx) { return ctx.dataset.label + ': ' + radarM(ctx.parsed.y); } } }
+      },
+      scales: {
+        x: { ticks: { color: '#6b6b88', font: { size: 10 } }, grid: { color: '#1a1a24' } },
+        y: { ticks: { color: '#6b6b88', font: { size: 10 }, callback: function (v) { return (v / 1000000).toFixed(0) + 'M'; } }, grid: { color: '#1a1a24' } }
+      }
+    }
+  });
+  scrollChartToEnd('radarChart');
+}
+
+function renderSquadsCard(p) {
+  var card = document.getElementById('squadsCard');
+  var s = p.radarSquads;
+  if (!s || !s.squads.length) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  document.getElementById('squadsDate').textContent = s.date ? 'as of ' + radarDate(s.date) : '';
+  document.getElementById('squadGrid').innerHTML = s.squads.slice(0, 4).map(function (q, i) {
+    return '<div class="squad"><div class="gs-label">Squad ' + (q.n || i + 1) + (i === 0 ? ' \u00b7 strongest' : '') + '</div>' +
+      '<div class="squad-power">' + radarM(q.power) + '</div>' +
+      (q.troops ? '<div class="squad-line"><b>Troops</b><br>' + radarEsc(q.troops.replace(/ x\d+/g, '')) + '</div>' : '') +
+      (q.heroes ? '<div class="squad-line"><b>Heroes</b><br>' + radarEsc(q.heroes.split('; ').join(', ')) + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
 function loadPlayer(name) {
   var p = players[name];
   if (!p) { document.getElementById('statsGrid').innerHTML = '<div class="no-data">No data found</div>'; return; }
@@ -488,6 +622,9 @@ function loadPlayer(name) {
   renderWpxStatsCard(p);
   renderGrowthCard(p);
   renderWpxHistoryCard(p);
+  renderRadarCard(p);
+  renderRadarChart(p);
+  renderSquadsCard(p);
 
   // Rolling window: charts only. Stat cards and the week table above/below use every week.
   var cw = p.weeks.slice(chartRangeStart(p.weeks.length));
